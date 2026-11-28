@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Check, ClipboardCheck, History, PackageCheck, Plus, RotateCcw, Search, Store, X } from 'lucide-react'
-import { cacheServerCollection, listQueuedOperations, readLocalCollection, saveLocalRecordAndOperation, shouldAttemptServerRequest, writeLocalRecord, type QueuedOperation } from '@/lib/offline-queue'
+import { cacheServerCollection, reconcileServerCollection, listQueuedOperations, readLocalCollection, saveLocalRecordAndOperation, shouldAttemptServerRequest, writeLocalRecord, type QueuedOperation } from '@/lib/offline-queue'
 import type { Product, Sale } from '../types'
 import { money } from '../utils'
 
@@ -62,6 +62,10 @@ export function ReturnsSection({ currency }: { currency: string }) {
   const [notice, setNotice] = useState('')
   const [queue, setQueue] = useState<QueuedOperation[]>([])
   const [refundReference, setRefundReference] = useState('')
+  const [savingCustomer, setSavingCustomer] = useState(false)
+  const savingCustomerRef = useRef(false)
+  const [savingCompany, setSavingCompany] = useState(false)
+  const savingCompanyRef = useRef(false)
 
   const loadCustomerData = useCallback(async () => {
     const [localQueue, cachedReturns, cachedSales, cachedProducts] = await Promise.all([listQueuedOperations(), readLocalCollection<ReturnRecord>('returns'), readLocalCollection<Sale>('sales'), readLocalCollection<Product>('products')])
@@ -74,7 +78,7 @@ export function ReturnsSection({ currency }: { currency: string }) {
       if (response.ok) {
         const remote = await response.json()
         if (Array.isArray(remote)) {
-          await cacheServerCollection('returns', remote)
+          await reconcileServerCollection('returns', remote)
           rows = await readLocalCollection<ReturnRecord>('returns')
         }
       }
@@ -220,7 +224,12 @@ export function ReturnsSection({ currency }: { currency: string }) {
   }
 
   const handleCustomerSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(''); setNotice('')
+    event.preventDefault()
+    if (savingCustomerRef.current) return
+    savingCustomerRef.current = true
+    setSavingCustomer(true)
+    setError(''); setNotice('')
+    try {
     const data = new FormData(event.currentTarget)
     const saleId = String(data.get('saleId') || '')
     const sale = sales.find((item) => item.id === saleId)
@@ -282,10 +291,21 @@ export function ReturnsSection({ currency }: { currency: string }) {
     setOpenCustomer(false)
     window.dispatchEvent(new Event('micomerc-queue-changed'))
     await refresh()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Customer return could not be saved')
+    } finally {
+      savingCustomerRef.current = false
+      setSavingCustomer(false)
+    }
   }
 
   const handleCompanySubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(''); setNotice('')
+    event.preventDefault()
+    if (savingCompanyRef.current) return
+    savingCompanyRef.current = true
+    setSavingCompany(true)
+    try {
+    setError(''); setNotice('')
     const data = new FormData(event.currentTarget)
     const supplierName = String(data.get('supplierName') ?? '').trim()
     const productId = Number(data.get('productId'))
@@ -357,6 +377,10 @@ export function ReturnsSection({ currency }: { currency: string }) {
       await refresh()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Company return could not be saved')
+    }
+    } finally {
+      savingCompanyRef.current = false
+      setSavingCompany(false)
     }
   }
 
@@ -576,7 +600,7 @@ export function ReturnsSection({ currency }: { currency: string }) {
         {error && <p className="field-error" style={{ margin: 0, color: '#b91c1c' }}>{error}</p>}
         <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="secondary-button" onClick={() => setOpenCompany(false)}>Cancel</button>
-          <button className="primary-button" type="submit"><Check size={16} /> Save company return</button>
+          <button className="primary-button" type="submit" disabled={savingCompany} aria-busy={savingCompany}><Check size={16} /> {savingCompany ? 'Saving...' : 'Save company return'}</button>
         </div>
       </form>
     </section></div>}
@@ -598,7 +622,7 @@ export function ReturnsSection({ currency }: { currency: string }) {
         {error && <p className="field-error" style={{ margin: 0, color: '#b91c1c' }}>{error}</p>}
         <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="secondary-button" onClick={() => setOpenCustomer(false)}>Cancel</button>
-          <button className="primary-button" type="submit"><Check size={16} /> Save customer return</button>
+          <button className="primary-button" type="submit" disabled={savingCustomer} aria-busy={savingCustomer}><Check size={16} /> {savingCustomer ? 'Saving...' : 'Save customer return'}</button>
         </div>
       </form>
     </section></div>}
@@ -681,7 +705,12 @@ export function ReturnsSection({ currency }: { currency: string }) {
       </button>
     </div>
   </>
-)}          {selectedCustomer.status === 'approved' && <><button className="secondary-button" onClick={() => void queueCustomerAction(selectedCustomer, 'inspect', { condition: 'sellable' })}><PackageCheck size={16} /> Inspect sellable</button><button className="secondary-button" onClick={() => void queueCustomerAction(selectedCustomer, 'restock', { confirmed: true })}>Confirm restock</button><button className="primary-button" onClick={() => { const refundReference = window.prompt('Enter the processed refund reference before confirming.'); if (refundReference?.trim()) void queueCustomerAction(selectedCustomer, 'confirm-refund', { confirmed: true, refundReference: refundReference.trim() }) }}>Confirm refund processed</button></>}
+)}
+          {selectedCustomer.status === 'pending-review' && (<>
+            <button className="primary-button" onClick={() => void queueCustomerAction(selectedCustomer, 'approve')}>Approve return</button>
+            <button className="secondary-button" onClick={() => void queueCustomerAction(selectedCustomer, 'reject')}>Decline return</button>
+          </>)}
+          {selectedCustomer.status === 'rejected' && <p>This return has been declined.</p>}
         </div>
       </div>
     </section></div>}

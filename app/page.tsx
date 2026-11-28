@@ -2173,9 +2173,21 @@ function RecordModal({ type, onClose, onSubmit, saving = false }: { type: 'produ
   </div>
 }
 
-function SettingsPage({ settings, setSettings, onSave }: { settings: { workspace: string; currency: string; notifications: string; lowStockThreshold: string; dateFormat: string }; setSettings: React.Dispatch<React.SetStateAction<typeof settings>>; onSave: () => void }) {
+function SettingsPage({ settings, setSettings, onSave }: { settings: { workspace: string; currency: string; notifications: string; lowStockThreshold: string; dateFormat: string }; setSettings: React.Dispatch<React.SetStateAction<typeof settings>>; onSave: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+
+  const handleSave = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await onSave()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return <div className="settings-page mb-20">
-    <div className="settings-card"><Settings /><div><h2>Workspace settings</h2><p>Control preferences, alerts, and defaults for your team.</p></div></div><label>Workspace name<input value={settings.workspace} onChange={(e) => setSettings((s) => ({ ...s, workspace: e.target.value }))} /></label><label>Default currency<select value={settings.currency} onChange={(e) => setSettings((s) => ({ ...s, currency: e.target.value }))}><option value="NGN">₦ — Nigerian Naira</option><option value="USD">$ — US Dollar</option><option value="EUR">€ — Euro</option><option value="GBP">£ — Pound Sterling</option></select></label><label>Notifications<select value={settings.notifications} onChange={(e) => setSettings((s) => ({ ...s, notifications: e.target.value }))}><option>All activity</option><option>Important only</option><option>Disabled</option></select></label><label>Low stock alert threshold<input type="number" value={settings.lowStockThreshold} onChange={(e) => setSettings((s) => ({ ...s, lowStockThreshold: e.target.value }))} /></label><label>Date format<select value={settings.dateFormat} onChange={(e) => setSettings((s) => ({ ...s, dateFormat: e.target.value }))}><option>MMM D, YYYY</option><option>DD/MM/YYYY</option><option>YYYY-MM-DD</option></select></label><button className="primary-button" onClick={onSave}><Check/>Save changes</button></div>
+    <div className="settings-card"><Settings /><div><h2>Workspace settings</h2><p>Control preferences, alerts, and defaults for your team.</p></div></div><label>Workspace name<input value={settings.workspace} onChange={(e) => setSettings((s) => ({ ...s, workspace: e.target.value }))} /></label><label>Default currency<select value={settings.currency} onChange={(e) => setSettings((s) => ({ ...s, currency: e.target.value }))}><option value="NGN">₦ — Nigerian Naira</option><option value="USD">$ — US Dollar</option><option value="EUR">€ — Euro</option><option value="GBP">£ — Pound Sterling</option></select></label><label>Notifications<select value={settings.notifications} onChange={(e) => setSettings((s) => ({ ...s, notifications: e.target.value }))}><option>All activity</option><option>Important only</option><option>Disabled</option></select></label><label>Low stock alert threshold<input type="number" value={settings.lowStockThreshold} onChange={(e) => setSettings((s) => ({ ...s, lowStockThreshold: e.target.value }))} /></label><label>Date format<select value={settings.dateFormat} onChange={(e) => setSettings((s) => ({ ...s, dateFormat: e.target.value }))}><option>MMM D, YYYY</option><option>DD/MM/YYYY</option><option>YYYY-MM-DD</option></select></label><button className="primary-button" onClick={handleSave} disabled={saving}><Check/>{saving ? "Saving..." : "Save changes"}</button></div>
 }
 
 // function TeamPage() {
